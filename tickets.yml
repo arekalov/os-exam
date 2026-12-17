@@ -1,0 +1,1974 @@
+matches:
+  - trigger: "b1"
+    word: true
+    label: "Билет 1 — DNS-сервис на JAX-WS"
+    replace: |-
+      ## Условие
+
+      Реализовать SOAP-веб-сервис на Java с использованием JAX-WS для управления DNS-записями.
+
+      Сервис должен поддерживать четыре операции:
+      - `getIPAddress` — получение IP-адреса по домену;
+      - `addIPAddress` — добавление новой записи;
+      - `updateIPAddress` — обновление существующей записи;
+      - `deleteIPAddress` — удаление записи
+
+      ## DNS-сервис
+
+      ```java
+      import javax.jws.WebService;
+      import javax.jws.WebMethod;
+      import javax.jws.WebParam;
+      import java.util.Map;
+      import java.util.concurrent.ConcurrentHashMap;
+
+      @WebService(name = "DNS")
+      public class DNS {
+          // Хранилище доменов и IP-адресов
+          private final Map<String, String> dnsRecords =
+                  new ConcurrentHashMap<>();
+
+          @WebMethod
+          public String getIPAddress(
+                  @WebParam(name = "domain") String domain) {
+              return dnsRecords.get(domain);
+          }
+
+          @WebMethod
+          public String addIPAddress(
+                  @WebParam(name = "domain") String domain,
+                  @WebParam(name = "ip") String ip) {
+              if (domain == null || domain.isBlank()
+                      || ip == null || ip.isBlank()) {
+                  return "Некорректные данные";
+              }
+
+              if (dnsRecords.putIfAbsent(domain, ip) != null) {
+                  return "Запись уже существует";
+              }
+
+              return "Запись успешно добавлена";
+          }
+
+          @WebMethod
+          public String updateIPAddress(
+                  @WebParam(name = "domain") String domain,
+                  @WebParam(name = "ip") String ip) {
+              if (domain == null || domain.isBlank()
+                      || ip == null || ip.isBlank()) {
+                  return "Некорректные данные";
+              }
+
+              String previous = dnsRecords.replace(domain, ip);
+              if (previous == null) {
+                  return "Запись не найдена";
+              }
+
+              return "IP-адрес успешно обновлён";
+          }
+
+          @WebMethod
+          public String deleteIPAddress(
+                  @WebParam(name = "domain") String domain) {
+              if (domain == null || domain.isBlank()) {
+                  return "Некорректное доменное имя";
+              }
+
+              if (dnsRecords.remove(domain) == null) {
+                  return "Запись не найдена";
+              }
+
+              return "Запись успешно удалена";
+          }
+      }
+      ```
+
+      ## Регистрация сервиса
+      ```java
+
+      public class DNSServicePublisher {
+          public static void main(String[] args) {
+              Endpoint.publish(
+                      "http://localhost:8080/dns",
+                      new DNS()
+              );
+          }
+      }
+      ```
+
+      Сервис будет доступен на http://localhost:8080/dns?wsdl
+
+  - trigger: "b2"
+    word: true
+    label: "Билет 2 — Двухтарифный счётчик электроэнергии на JAX-WS"
+    replace: |-
+      ## Условие
+
+      Реализовать SOAP-веб-сервис для интеграции двухтарифного счётчика электроэнергии с информационными системами предприятия.
+
+      Сервис должен поддерживать:
+      - `getCurrentPowerConsumption` — получение текущего потребления электроэнергии по тарифу;
+      - `getTotalPowerConsumption` — получение суммарного потребления по тарифу;
+      - `setTariff` — переключение текущего тарифа;
+      - `getCurrentTariff` — получение активного тарифа;
+      - `getInformationAboutTariffs` — получение информации о тарифах.
+
+      ### Класс информации о тарифах
+
+      ```java
+      public class GetInformationAboutTariffsRes {
+
+          private String dayTariffName;
+          private String nightTariffName;
+          private int dayTariff;
+          private int nightTariff;
+
+          public GetInformationAboutTariffsRes(
+                  String dayTariffName,
+                  String nightTariffName,
+                  int dayTariff,
+                  int nightTariff) {
+
+              this.dayTariffName = dayTariffName;
+              this.nightTariffName = nightTariffName;
+              this.dayTariff = dayTariff;
+              this.nightTariff = nightTariff;
+          }
+
+          // getters, setters
+      }
+      ```
+
+      ### Сервис счетчика
+
+      ```java
+      @WebService(name = "ElectricityMeterService")
+      public class ElectricityMeterService {
+          // Текущий тариф: 1 — дневной, 2 — ночной
+          private volatile int currentTariff = 1;
+
+          // Текущее потребление мощности по тарифам (кВт)
+          private final Map<Integer, Double> currentConsumption =
+                  new ConcurrentHashMap<>();
+
+          // Общее потребление электроэнергии по тарифам (кВт·ч)
+          private final Map<Integer, Double> totalConsumption =
+                  new ConcurrentHashMap<>();
+
+          public ElectricityMeterService() {
+              currentConsumption.put(1, 0.0);
+              currentConsumption.put(2, 0.0);
+
+              totalConsumption.put(1, 0.0);
+              totalConsumption.put(2, 0.0);
+          }
+
+          @WebMethod
+          public double getCurrentPowerConsumption(@WebParam(name = "tariff") int tariff) {
+              checkTariff(tariff);
+              return currentConsumption.get(tariff);
+          }
+
+          @WebMethod
+          public double getTotalPowerConsumption(@WebParam(name = "tariff") int tariff) {
+              checkTariff(tariff);
+              return totalConsumption.get(tariff);
+          }
+
+          @WebMethod
+          public String setTariff(@WebParam(name = "tariff") int tariff) {
+              if (!isValidTariff(tariff)) {
+                  return "Некорректный тариф";
+              }
+
+              currentTariff = tariff;
+
+              return "Тариф успешно изменён";
+          }
+
+          @WebMethod
+          public String getCurrentTariff(@WebParam(name = "tariff") int tariff) {
+              if (currentTariff == 1) {
+                  return "Дневной тариф";
+              }
+
+              return "Ночной тариф";
+          }
+
+          @WebMethod
+          public GetInformationAboutTariffsRes getInformationAboutTariffs() {
+              return new GetInformationAboutTariffsRes(
+                      "Дневной тариф",
+                      "Ночной тариф",
+                      1,
+                      2
+              );
+          }
+
+          // Проверка корректности тарифа
+          private boolean isValidTariff(int tariff) {
+              return tariff == 1 || tariff == 2;
+          }
+
+          private void checkTariff(int tariff) {
+              if (!isValidTariff(tariff)) {
+                  throw new IllegalArgumentException(
+                          "Тариф должен быть 1 или 2"
+                  );
+              }
+          }
+      }
+      ```
+
+      ### Публикация веб-сервиса
+      ```java
+      public class ElectricityMeterPublisher {
+
+          public static void main(String[] args) {
+              Endpoint.publish(
+                      "http://localhost:8080/electricity",
+                      new ElectricityMeterService()
+              );
+          }
+      }
+      ```
+
+  - trigger: "b3"
+    word: true
+    label: "Билет 3 — Сервис JAX-WS для менеджмента учащихся"
+    replace: |-
+      ## Условие
+
+      Реализовать SOAP-веб-сервис для управления информацией об учащихся. Сервис должен предоставлять операции получения списка студентов, поиска студента по ID, добавления нового студента и обновления существующей записи.
+
+      ### DTO-класс Student
+      ```java
+      package shit.soa;
+
+      import java.io.Serializable;
+
+      public class Student implements Serializable {
+          private Long id;
+          private String name;
+          private String group;
+          private int age;
+
+          public Student(Long id, String name, String group, int age) {
+              this.id = id;
+              this.name = name;
+              this.group = group;
+              this.age = age;
+          }
+
+          // getters + setters
+      }
+      ```
+
+      ### DTO-классы запросов и ответа
+      ```java
+      // Запрос на получение всех студентов
+      public class GetAllStudentsReqDTO {
+      }
+
+      // Список студентов
+      public class StudentsListDTO {
+          private List<Student> students = new ArrayList<>();
+
+          // getter, setter
+      }
+
+      // Запрос на получение студента по ID
+      public class GetStudentReqDTO {
+
+          private Long id;
+
+          // getter, setter
+      }
+
+      // Запрос на добавление студента
+      public class AddStudentReqDTO {
+          private String name;
+          private String group;
+          private int age;
+
+          // getters, setters
+      }
+
+      // Запрос на обновление студента
+      public class UpdateStudentReqDTO extends AddStudentReqDTO {
+          private Long id;
+
+          // getters, setters
+      }
+      ```
+
+      ### Интерфейс веб-сервиса
+      ```java
+      @WebService
+      public interface StudentManagementService {
+
+          @WebMethod(operationName = "getAllStudents")
+          @WebResult(name = "student_list_dto")
+          StudentsListDTO getAllStudents(
+                  @WebParam(name = "get_students_req_dto")
+                  GetAllStudentsReqDTO req);
+
+          @WebMethod(operationName = "getStudent")
+          @WebResult(name = "student")
+          Student getStudent(
+                  @WebParam(name = "get_student_req_dto")
+                  GetStudentReqDTO req);
+
+          @WebMethod(operationName = "addStudent")
+          @WebResult(name = "student")
+          Student addStudent(
+                  @WebParam(name = "add_student_req_dto")
+                  AddStudentReqDTO req);
+
+          @WebMethod(operationName = "updateStudent")
+          @WebResult(name = "student")
+          Student updateStudent(
+                  @WebParam(name = "update_student_req_dto")
+                  UpdateStudentReqDTO req);
+      }
+      ```
+
+      ### Репозиторий студентов
+      ```java
+      @Singleton
+      public class StudentManagmentRepository {
+          private final Map<Long, Student> students = new HashMap<>();
+          private long nextId = 1;
+
+          public List<Student> getStudents() {
+              return new ArrayList<>(students.values());
+          }
+
+          public Student getStudent(Long id) {
+              return students.get(id);
+          }
+
+          public Student addStudent(
+                  String name, String group, int age) {
+              Student student = new Student(
+                      nextId++, name, group, age);
+
+              students.put(student.getId(), student);
+
+              return student;
+          }
+
+          public Student updateStudent(
+                  Long id, String name, String group, int age) {
+              Student student = students.get(id);
+              if (student == null) {
+                  return null;
+              }
+
+              student.setName(name);
+              student.setGroup(group);
+              student.setAge(age);
+
+              return student;
+          }
+      }
+      ```
+
+      ### Реализация веб-сервиса
+      ```java
+      @WebService(
+          endpointInterface = "soa.StudentManagementService"
+      )
+      public class StudentManagementServiceImpl implements StudentManagementService {
+          @Inject
+          private StudentManagmentRepository rep;
+
+          // Получение списка всех студентов
+          @Override
+          @WebMethod(operationName = "getAllStudents")
+          @WebResult(name = "student_list_dto")
+          public StudentsListDTO getAllStudents(
+                  @WebParam(name = "get_students_req_dto")
+                  GetAllStudentsReqDTO req) {
+              StudentsListDTO result = new StudentsListDTO();
+
+              result.setStudents(rep.getStudents());
+
+              return result;
+          }
+
+          // Получение студента по ID
+          @Override
+          @WebMethod(operationName = "getStudent")
+          @WebResult(name = "student")
+          public Student getStudent(
+                  @WebParam(name = "get_student_req_dto")
+                  GetStudentReqDTO req) {
+              return rep.getStudent(req.getId());
+          }
+
+          // Добавление студента
+          @Override
+          @WebMethod(operationName = "addStudent")
+          @WebResult(name = "student")
+          public Student addStudent(
+                  @WebParam(name = "add_student_req_dto")
+                  AddStudentReqDTO req) {
+              return rep.addStudent(
+                      req.getName(),
+                      req.getGroup(),
+                      req.getAge()
+              );
+          }
+
+          // Обновление студента
+          @Override
+          @WebMethod(operationName = "updateStudent")
+          @WebResult(name = "student")
+          public Student updateStudent(
+                  @WebParam(name = "update_student_req_dto")
+                  UpdateStudentReqDTO req) {
+              return rep.updateStudent(
+                      req.getId(),
+                      req.getName(),
+                      req.getGroup(),
+                      req.getAge()
+              );
+          }
+      }
+      ```
+
+  - trigger: "b4"
+    word: true
+    label: "Билет 4 — Набор микросервисов на Spring MVC для распределения студентов по аудиториям и преподавателям"
+    replace: |-
+      ## Условие
+
+      Разработать систему распределения студентов, ожидающих дополнительной сдачи, по аудиториям и преподавателям.
+
+      ## Решение
+
+      Система состоит из четырёх микросервисов:
+      * Audience Service - управление аудиториями.
+      * Teacher Service - управление преподавателями.
+      * Student Service - управление студентами.
+      * Class Service - распределение студентов и преподавателей по аудиториям.
+
+      ### Микросервис аудиторий (Audience Service)
+
+      **Модель Audience**:
+      ```java
+      public class Audience {
+          private Long id;
+          private String name;
+
+          // getters, setters
+      }
+      ```
+
+      **Сервис**:
+      ```java
+      @Service
+      public class AudienceService {
+          private final Map<Long, Audience> audiences = new ConcurrentHashMap<>();
+
+          private final AtomicLong id = new AtomicLong(1);
+
+          public List<Audience> getAudiences() {
+              return new ArrayList<>(audiences.values());
+          }
+
+          public Audience addAudience(Audience audience) {
+              audience.setId(id.getAndIncrement());
+              audiences.put(audience.getId(), audience);
+              return audience;
+          }
+
+          public void deleteAudience(Long id) {
+              audiences.remove(id);
+          }
+
+          public Audience getAudience(Long id) {
+              return audiences.get(id);
+          }
+      }
+      ```
+
+      **Контроллер**:
+      ```java
+      @RestController
+      public class AudienceController {
+
+          private final AudienceService audienceService;
+
+          public AudienceController(AudienceService audienceService) {
+              this.audienceService = audienceService;
+          }
+
+          @GetMapping("/audiences")
+          public List<Audience> getAudiences() {
+              return audienceService.getAudiences();
+          }
+
+          @GetMapping("/audiences/{id}")
+          public Audience getAudience(@PathVariable Long id) {
+              return audienceService.getAudience(id);
+          }
+
+          @PostMapping("/audiences")
+          public Audience addAudience(@RequestBody Audience audience) {
+              return audienceService.addAudience(audience);
+          }
+
+          @DeleteMapping("/audiences/{id}")
+          public void deleteAudience(@PathVariable Long id) {
+              audienceService.deleteAudience(id);
+          }
+      }
+      ```
+
+      **Запуск приложения**:
+
+      ```java
+      @SpringBootApplication
+      public class AudienceServiceApplication {
+
+          public static void main(String[] args) {
+              SpringApplication.run(
+                      AudienceServiceApplication.class, args);
+          }
+      }
+      ```
+
+      ### Микросервисы преподавателей и студентов
+
+      Их структура аналогична `Audience Service`. Отличаются модели, сервисы и URL запросов.
+
+      Пример контроллера `Teacher Service` (Student Service аналогично с моделью Student, сервисом StudentService и контроллером StudentControlle):
+      ```java
+      @RestController
+      public class TeacherController {
+          private final TeacherService service;
+
+          public TeacherController(TeacherService service) {
+              this.service = service;
+          }
+
+          @GetMapping("/teachers")
+          public List<Teacher> getTeachers() {
+              return service.getTeachers();
+          }
+
+          @GetMapping("/teachers/{id}")
+          public Teacher getTeacher(@PathVariable Long id) {
+              return service.getTeacher(id);
+          }
+
+          @PostMapping("/teachers")
+          public Teacher addTeacher(@RequestBody Teacher teacher) {
+              return service.addTeacher(teacher);
+          }
+
+          @DeleteMapping("/teachers/{id}")
+          public void deleteTeacher(@PathVariable Long id) {
+              service.deleteTeacher(id);
+          }
+      }
+      ```
+
+      Для каждого микросервиса создаётся отдельный класс запуска с аннотацией `@SpringBootApplication`.
+
+      ### Микросервис распределения (Class Service)
+
+      Отвечает за формирование классов: связывает аудиторию с преподавателями и студентами.
+
+      **Модель ClassRoom**:
+      ```java
+      public class ClassRoom {
+          private Long audienceId;
+
+          private Set<Long> students = ConcurrentHashMap.newKeySet();
+          private Set<Long> teachers = ConcurrentHashMap.newKeySet();
+
+          public ClassRoom(Long audienceId) {
+              this.audienceId = audienceId;
+          }
+
+          // getters, setters
+      }
+      ```
+
+      **Сервис ClassService**:
+      ```java
+      @Service
+      public class ClassService {
+          private final Map<Long, ClassRoom> classes = new ConcurrentHashMap<>();
+
+          private final RestTemplate restTemplate;
+
+          public ClassService(RestTemplate restTemplate) {
+              this.restTemplate = restTemplate;
+          }
+
+          // Добавление студента в аудиторию
+          public boolean applyStudent(Long studentId, Long audienceId) {
+              try {
+                  Student student = restTemplate.getForObject(
+                          "http://localhost:8083/students/" + studentId,
+                          Student.class);
+
+                  Audience audience = restTemplate.getForObject(
+                          "http://localhost:8081/audiences/" + audienceId,
+                          Audience.class);
+
+                  if (student == null || audience == null) {
+                      return false;
+                  }
+
+                  classes.computeIfAbsent(
+                          audienceId, ClassRoom::new
+                  ).getStudents().add(studentId);
+
+                  return true;
+
+              } catch (RestClientException e) {
+                  return false;
+              }
+          }
+
+          // Добавление преподавателя в аудиторию
+          public boolean applyTeacher(Long teacherId, Long audienceId) {
+              try {
+                  Teacher teacher = restTemplate.getForObject(
+                          "http://localhost:8082/teachers/" + teacherId,
+                          Teacher.class);
+
+                  Audience audience = restTemplate.getForObject(
+                          "http://localhost:8081/audiences/" + audienceId,
+                          Audience.class);
+
+                  if (teacher == null || audience == null) {
+                      return false;
+                  }
+
+                  classes.computeIfAbsent(
+                          audienceId, ClassRoom::new
+                  ).getTeachers().add(teacherId);
+
+                  return true;
+
+              } catch (RestClientException e) {
+                  return false;
+              }
+          }
+
+          // Получение сформированных классов
+          public List<ClassRoom> getClasses() {
+              return new ArrayList<>(classes.values());
+          }
+      }
+      ```
+
+      Контроллер ClassController:
+      ```java
+      @RestController
+      @RequestMapping("/class")
+      public class ClassController {
+          private final ClassService classService;
+
+          public ClassController(ClassService classService) {
+              this.classService = classService;
+          }
+
+          // Добавление студента
+          @GetMapping("/student")
+          public boolean applyStudent(
+                  @RequestParam("student_id") Long studentId,
+                  @RequestParam("audience_id") Long audienceId) {
+
+              return classService.applyStudent(studentId, audienceId);
+          }
+
+          // Добавление преподавателя
+          @GetMapping("/teacher")
+          public boolean applyTeacher(
+                  @RequestParam("teacher_id") Long teacherId,
+                  @RequestParam("audience_id") Long audienceId) {
+
+              return classService.applyTeacher(teacherId, audienceId);
+          }
+
+          @GetMapping
+          public List<ClassRoom> getClasses() {
+              return classService.getClasses();
+          }
+      }
+      ```
+
+      Конфигурация RestTemplate:
+      ```java
+      @Configuration
+      public class AppConfig {
+          @Bean
+          public RestTemplate restTemplate() {
+              return new RestTemplate();
+          }
+      }
+      ```
+
+      Запуск приложения:
+      ```java
+      @SpringBootApplication
+      public class ClassServiceApplication {
+          public static void main(String[] args) {
+              SpringApplication.run(ClassServiceApplication.class, args);
+          }
+      }
+      ```
+
+  - trigger: "b5"
+    word: true
+    label: "Билет 5 — Веб-сервис на JAX-WS для управления процессом выпечки колобков"
+    replace: |-
+      ## Условие
+      Реализовать SOAP-веб-сервис, управляющий последовательностью этапов приготовления колобка. Каждый следующий этап может выполняться только после успешного завершения предыдущего.
+
+      ## Решение
+
+      ### DTO-класс Kolobok
+
+      Используется для хранения состояния процесса выпечки.
+      ```java
+      public class Kolobok {
+
+          private Long id;
+          private String ingredients;
+          private String dough;
+          private String shape;
+          private String status;
+
+          public Kolobok() {}
+
+          // getters, setters
+      }
+      ```
+      ### Сервис выпечки DoBakeryService
+
+      Отвечает за выполнение отдельных этапов приготовления.
+      ```java
+      public class DoBakeryService {
+
+          private final AtomicLong id = new AtomicLong(1);
+
+          // Этап 1: поскрести по сусекам
+          public Kolobok doPoskrebanie() {
+              Kolobok k = new Kolobok();
+
+              k.setId(id.getAndIncrement());
+              k.setIngredients("Мука, масло, сметана");
+              k.setStatus("Ингредиенты собраны");
+
+              return k;
+          }
+
+          // Этап 2: подготовить тесто
+          public Kolobok doTestPreparing(Kolobok k) {
+              if (k.getIngredients() == null) {
+                  throw new IllegalStateException("Нет ингредиентов");
+              }
+
+              k.setDough("Тесто приготовлено");
+              k.setStatus("Тесто готово");
+
+              return k;
+          }
+
+          // Этап 3: слепить заготовку
+          public Kolobok doLepka(Kolobok k) {
+              if (k.getDough() == null) {
+                  throw new IllegalStateException("Нет готового теста");
+              }
+
+              k.setShape("Колобок сформирован");
+              k.setStatus("Заготовка готова");
+
+              return k;
+          }
+
+          // Этап 4: термическая обработка
+          public Kolobok doTermHandling(Kolobok k) {
+              if (k.getShape() == null) {
+                  throw new IllegalStateException("Нет заготовки");
+              }
+
+              k.setStatus("Колобок испечён");
+
+              return k;
+          }
+      }
+      ```
+      ### Интерфейс BakeryService
+      ```java
+      @WebService
+      public interface BakeryService {
+          @WebMethod(operationName = "poskrebanie")
+          @WebResult(name = "kolobok")
+          Kolobok poskrebanie();
+
+          @WebMethod(operationName = "test_preparing")
+          @WebResult(name = "kolobok")
+          Kolobok testPreparing(
+                  @WebParam(name = "kolobok") Kolobok k);
+
+          @WebMethod(operationName = "lepka")
+          @WebResult(name = "kolobok")
+          Kolobok lepka(
+                  @WebParam(name = "kolobok") Kolobok k);
+
+          @WebMethod(operationName = "term_handling")
+          @WebResult(name = "kolobok")
+          Kolobok termHandling(
+                  @WebParam(name = "kolobok") Kolobok k);
+      }
+      ```
+
+      ### Реализация BakeryServiceImpl
+      ```java
+      @WebService(
+              endpointInterface = "shit.soa.BakeryService",
+              serviceName = "BakeryService"
+      )
+      public class BakeryServiceImpl implements BakeryService {
+          private DoBakeryService doService = new DoBakeryService();
+
+          @Override
+          public Kolobok poskrebanie() {
+              return doService.doPoskrebanie();
+          }
+
+          @Override
+          public Kolobok testPreparing(Kolobok k) {
+              return doService.doTestPreparing(k);
+          }
+
+          @Override
+          public Kolobok lepka(Kolobok k) {
+              return doService.doLepka(k);
+          }
+
+          @Override
+          public Kolobok termHandling(Kolobok k) {
+              return doService.doTermHandling(k);
+          }
+      }
+      ```
+      ### Публикация веб-сервиса
+
+      ```java
+      public class BakeryServicePublisher {
+          public static void main(String[] args) {
+
+              Endpoint.publish(
+                      "http://localhost:8080/bakery",
+                      new BakeryServiceImpl()
+              );
+          }
+      }
+      ```
+
+  - trigger: "b6"
+    word: true
+    label: "Билет 6 — Конфигурация в Consul сервиса по выпеканию пирожков"
+    replace: |-
+      ## Условие
+
+      Конфигурация в Consul сервиса по выпеканию пирожков с пулом
+      экземпляров сервиса. Сервис реализован на Jakarta EE и развернут в
+      контейнере приложений Wildfly на серверах helios, terra и aqua
+
+      ## Конфигурация сервиса в Consul
+      `bakery.json`:
+      ```json
+
+      {
+        "services": [
+          {
+            "name": "wildfly-bakery-1",
+            "address": "helios.se.ifmo.ru",
+            "port": 41050,
+            "checks": [{
+              "id": "bakery-1-check",
+              "name": "Bakery 1 Helios check",
+              "http": "http://helios.se.ifmo.ru:41050/health",
+              "method": "GET",
+              "interval": "13s"
+            }]
+          },
+          {
+            "name": "wildfly-bakery-2",
+            "address": "aqua",
+            "port": 41050,
+            "checks": [{
+              "id": "bakery-2-check",
+              "name": "Bakery 2 Aqua check",
+              "http": "http://aqua:41050/health",
+              "method": "GET",
+              "interval": "13s"
+            }]
+          },
+          {
+            "name": "wildfly-bakery-3",
+            "address": "terra",
+            "port": 41050,
+            "checks": [{
+              "id": "bakery-3-check",
+              "name": "Bakery 3 Terra check",
+              "http": "http://terra:41050/health",
+              "method": "GET",
+              "interval": "13s"
+            }]
+          }
+        ]
+      }
+      ```
+
+      Получение списка экземлпляров сервиса через HTTP API:
+      `curl http://localhost:8500/v1/health/service/wildfly-bakery-1?passing`
+
+  - trigger: "b7"
+    word: true
+    label: "Билет 7 — JAX-WS сервис по управлению процессом изготовления резиновых уточек"
+    replace: |-
+      ## Условие
+
+      Написать SOAP-веб-сервис на JAX-WS для управления последовательностью этапов изготовления резиновых уточек. Каждый следующий этап может выполняться только после успешного завершения предыдущего.
+
+      ## Решение
+
+      ### DTO-класс Duck и DuckParams
+
+      ```java
+      public class Duck {
+          private Long id;
+          private String color;
+          private int size;
+          private String material;
+          private String status;
+
+          public Duck() {}
+
+          // getters, setters
+      }
+
+      public class DuckParams {
+          private String color;
+          private int size;
+          private String material;
+
+          public DuckParams() {}
+
+          // getters, setters
+      }
+      ```
+
+      ### DTO-классы запросов и ответов
+      Каждый этап имеет собственный DTO запроса и ответа. Для передачи состояния между этапами используется объект Duck.
+
+      ```java
+      public class MakeNewDuckReqDto {
+          private DuckParams duckParams;
+          public MakeNewDuckReqDto() {}
+          // getters, setters
+      }
+
+      public class MakeNewDuckResDto {
+          private Duck duck;
+          public MakeNewDuckResDto() {}
+          // getters, setters
+      }
+
+      public class TestPreparingReqDto {
+          private Duck oldDuck;
+          private DuckParams duckParams;
+          public TestPreparingReqDto() {}
+          // getters, setters
+      }
+
+      public class TestPreparingResDto {
+          private Duck duck;
+          public TestPreparingResDto() {}
+          // getters, setters
+      }
+
+      public class DestroyBadDuckReqDto {
+          private Duck deffectiveDuck;
+          public DestroyBadDuckReqDto() {}
+          // getters, setters
+      }
+
+      public class DestroyBadDuckResDto {
+          private String result;
+          public DestroyBadDuckResDto() {}
+          // getters, setters
+      }
+      ```
+
+      ### Сервис изготовления DoDuckService
+      Отвечает за выполнение этапов и проверку их последовательности.
+
+      ```java
+      public class DoDuckService {
+
+          private final AtomicLong id = new AtomicLong(1);
+
+          // Создание новой уточки
+          public MakeNewDuckResDto makeNewDuck(DuckParams params) {
+              Duck duck = new Duck();
+
+              duck.setId(id.getAndIncrement());
+              duck.setColor(params.getColor());
+              duck.setSize(params.getSize());
+              duck.setMaterial(params.getMaterial());
+              duck.setStatus("Новая уточка изготовлена");
+
+              MakeNewDuckResDto res = new MakeNewDuckResDto();
+              res.setDuck(duck);
+              return res;
+          }
+
+          // Переделка старой уточки
+          public TestPreparingResDto remakeOldDuck(
+                  Duck oldDuck, DuckParams params) {
+
+              if (oldDuck == null || "Уничтожена".equals(oldDuck.getStatus())) {
+                  throw new IllegalStateException("Уточка недоступна для переделки");
+              }
+
+              oldDuck.setColor(params.getColor());
+              oldDuck.setSize(params.getSize());
+              oldDuck.setMaterial(params.getMaterial());
+              oldDuck.setStatus("Уточка переделана");
+
+              TestPreparingResDto res = new TestPreparingResDto();
+              res.setDuck(oldDuck);
+              return res;
+          }
+
+          // Уничтожение бракованной уточки
+          public DestroyBadDuckResDto destroyBadDuck(Duck duck) {
+              if (duck == null) {
+                  throw new IllegalArgumentException("Уточка не указана");
+              }
+
+              duck.setStatus("Уничтожена");
+
+              DestroyBadDuckResDto res = new DestroyBadDuckResDto();
+              res.setResult("Бракованная уточка уничтожена");
+              return res;
+          }
+      }
+      ```
+
+      ### Интерфейс веб-сервиса DuckService
+      Описывает доступные SOAP-операции.
+      ```java
+      @WebService
+      public interface DuckService {
+
+          @WebMethod(operationName = "makeNewDuck")
+          MakeNewDuckResDto makeNewDuck(
+                  @WebParam(name = "req") MakeNewDuckReqDto req);
+
+          @WebMethod(operationName = "remakeOldDuck")
+          TestPreparingResDto remakeOldDuck(
+                  @WebParam(name = "req") TestPreparingReqDto req);
+
+          @WebMethod(operationName = "destroyBadDuck")
+          DestroyBadDuckResDto destroyBadDuck(
+                  @WebParam(name = "req") DestroyBadDuckReqDto req);
+      }
+      ```
+
+      ### Реализация веб-сервиса DuckServiceImpl
+      ```java
+      @WebService(
+          endpointInterface = "soa.DuckService",
+          serviceName = "DuckService"
+      )
+      public class DuckServiceImpl implements DuckService {
+
+          @Inject
+          private DoDuckService makingService;
+
+          @Override
+          public MakeNewDuckResDto makeNewDuck(MakeNewDuckReqDto req) {
+              return makingService.makeNewDuck(req.getDuckParams());
+          }
+
+          @Override
+          public TestPreparingResDto remakeOldDuck(TestPreparingReqDto req) {
+              return makingService.remakeOldDuck(
+                      req.getOldDuck(),
+                      req.getDuckParams()
+              );
+          }
+
+          @Override
+          public DestroyBadDuckResDto destroyBadDuck(DestroyBadDuckReqDto req) {
+              return makingService.destroyBadDuck(req.getDeffectiveDuck());
+          }
+      }
+      ```
+
+      ### Публикация веб-сервиса
+      ```java
+      public class DuckServicePublisher {
+          public static void main(String[] args) {
+
+              Endpoint.publish(
+                      "http://localhost:8080/ducks",
+                      new DuckServiceImpl()
+              );
+          }
+      }
+      ```
+
+  - trigger: "b8"
+    word: true
+    label: "Билет 8 — Jax-ws сервис по управлению контингентом в университете"
+    replace: |-
+      ## Условие
+
+      Реализовать SOAP-веб-сервис на JAX-WS для управления студентами университета. Сервис должен поддерживать получение списка студентов, поиск по идентификатору, добавление и обновление информации.
+
+      ## Решение
+
+      ### DTO-классы
+
+      Класс `Student` хранит информацию о студенте:
+      ```java
+      public class Student {
+          private Long id;
+          private String name;
+          private String group;
+          private int age;
+
+          public Student() {}
+
+          // getters, setters
+      }
+      ```
+
+      **DTO для запросов и ответа**:
+      ```java
+      public class GetAllStudentsReqDTO {
+          public GetAllStudentsReqDTO() {}
+      }
+
+      public class StudentsListDTO {
+          private List<Student> students;
+
+          public StudentsListDTO() {
+              students = new ArrayList<>();
+          }
+
+          // getters, setters
+      }
+
+      public class GetStudentReqDTO {
+          private Long id;
+          public GetStudentReqDTO() {}
+          // getters, setters
+      }
+
+      public class AddStudentReqDTO {
+          private String name;
+          private String group;
+          private int age;
+          public AddStudentReqDTO() {}
+          // getters, setters
+      }
+
+      public class UpdateStudentReqDTO {
+          private Long id;
+          private String name;
+          private String group;
+          private int age;
+          public UpdateStudentReqDTO() {}
+          // getters, setters
+      }
+      ```
+
+      ### Репозиторий StudentManagmentRepository
+      Отвечает за хранение и изменение данных студентов.
+
+      ```java
+      @ApplicationScoped
+      public class StudentManagmentRepository {
+          private final Map<Long, Student> students = new ConcurrentHashMap<>();
+          private final AtomicLong id = new AtomicLong(1);
+
+          // Получение всех студентов
+          public List<Student> getStudents() {
+              return new ArrayList<>(students.values());
+          }
+
+          // Получение студента по ID
+          public Student getStudent(Long id) {
+              return students.get(id);
+          }
+
+          // Добавление студента
+          public Student addStudent(String name, String group, int age) {
+              Student s = new Student();
+
+              s.setId(id.getAndIncrement());
+              s.setName(name);
+              s.setGroup(group);
+              s.setAge(age);
+
+              students.put(s.getId(), s);
+              return s;
+          }
+
+          // Обновление студента
+          public Student updateStudent(Long id, String name, String group, int age) {
+              Student s = students.get(id);
+              if (s == null) {
+                  throw new IllegalArgumentException("Студент не найден");
+              }
+
+              s.setName(name);
+              s.setGroup(group);
+              s.setAge(age);
+
+              return s;
+          }
+      }
+      ```
+
+      ### Интерфейс StudentManagmentService
+      Описывает доступные SOAP-операции.
+
+      ```java
+      @WebService
+      public interface StudentManagmentService {
+          @WebMethod(operationName = "getAllStudents")
+          @WebResult(name = "student_list_dto")
+          StudentsListDTO getAllStudents(
+                  @WebParam(name = "get_students_req_dto") GetAllStudentsReqDTO req);
+
+          @WebMethod(operationName = "getStudent")
+          @WebResult(name = "student")
+          Student getStudent(
+                  @WebParam(name = "get_student_req_dto") GetStudentReqDTO req);
+
+          @WebMethod(operationName = "addStudent")
+          @WebResult(name = "student")
+          Student addStudent(
+                  @WebParam(name = "add_student_req_dto") AddStudentReqDTO req);
+
+          @WebMethod(operationName = "updateStudent")
+          @WebResult(name = "student")
+          Student updateStudent(
+                  @WebParam(name = "update_student_req_dto") UpdateStudentReqDTO req);
+      }
+      ```
+
+      ### Реализация StudentManagmentServiceImpl
+      ```java
+      @WebService(
+          endpointInterface = "shit.soa.StudentManagmentService",
+          serviceName = "StudentManagmentService"
+      )
+      public class StudentManagmentServiceImpl implements StudentManagmentService {
+
+          @Inject
+          private StudentManagmentRepository rep;
+
+          @Override
+          public StudentsListDTO getAllStudents(GetAllStudentsReqDTO req) {
+              StudentsListDTO res = new StudentsListDTO();
+              res.setStudents(rep.getStudents());
+              return res;
+          }
+
+          @Override
+          public Student getStudent(GetStudentReqDTO req) {
+              return rep.getStudent(req.getId());
+          }
+
+          @Override
+          public Student addStudent(AddStudentReqDTO req) {
+              return rep.addStudent(
+                      req.getName(),
+                      req.getGroup(),
+                      req.getAge()
+              );
+          }
+
+          @Override
+          public Student updateStudent(UpdateStudentReqDTO req) {
+              return rep.updateStudent(
+                      req.getId(),
+                      req.getName(),
+                      req.getGroup(),
+                      req.getAge()
+              );
+          }
+      }
+      ```
+
+      ### Публикация веб-сервиса
+      ```java
+      public class StudentManagmentServicePublisher {
+          public static void main(String[] args) {
+
+              Endpoint.publish(
+                      "http://localhost:8080/students",
+                      new StudentManagmentServiceImpl()
+              );
+          }
+      }
+      ```
+
+  - trigger: "b9"
+    word: true
+    label: "Билет 9 — JAX-WS сервис по управлению авиаперелётами"
+    replace: |-
+      ## Условие
+
+      JAX-WS сервис по управлению авиаперелётами
+      ## Решение
+
+      ### DTO-классы
+
+      Класс `Flight` хранит информацию о рейсе, а `Airport` — об аэропорте.
+      ```java
+      public class Flight {
+          private Long id;
+          private String flightNumber;
+          private String departure;
+          private String destination;
+
+          public Flight() {}
+
+          // getters, setters
+      }
+
+      public class Airport {
+          private Long id;
+          private String name;
+          private String city;
+
+          public Airport() {}
+
+          // getters, setters
+      }
+      ```
+
+      ### Репозиторий FlightRepository
+      Отвечает за хранение и изменение данных.
+      ```java
+      @ApplicationScoped
+      public class FlightRepository {
+
+          private final Map<Long, Flight> flights = new ConcurrentHashMap<>();
+          private final Map<Long, Airport> airports = new ConcurrentHashMap<>();
+
+          private final AtomicLong flightId = new AtomicLong(1);
+          private final AtomicLong airportId = new AtomicLong(1);
+
+          // Получение всех рейсов
+          public List<Flight> getFlights() {
+              return new ArrayList<>(flights.values());
+          }
+
+          // Добавление рейса
+          public void addFlight(Flight flight) {
+              flight.setId(flightId.getAndIncrement());
+              flights.put(flight.getId(), flight);
+          }
+
+          // Удаление рейса
+          public void deleteFlight(Long id) {
+              flights.remove(id);
+          }
+
+          // Получение всех аэропортов
+          public List<Airport> getAirports() {
+              return new ArrayList<>(airports.values());
+          }
+
+          // Добавление аэропорта
+          public void addAirport(Airport airport) {
+              airport.setId(airportId.getAndIncrement());
+              airports.put(airport.getId(), airport);
+          }
+
+          // Удаление аэропорта
+          public void deleteAirport(Long id) {
+              airports.remove(id);
+          }
+      }
+      ```
+
+      ### Интерфейс FlightService
+      Описывает доступные SOAP-операции.
+      ```java
+      @WebService
+      public interface FlightService {
+
+          @WebMethod
+          List<Flight> getFlights();
+
+          @WebMethod
+          void addFlight(@WebParam(name = "flight") Flight flight);
+
+          @WebMethod
+          void deleteFlight(@WebParam(name = "id") Long id);
+
+          @WebMethod
+          List<Airport> getAirports();
+
+          @WebMethod
+          void addAirport(@WebParam(name = "airport") Airport airport);
+
+          @WebMethod
+          void deleteAirport(@WebParam(name = "id") Long id);
+      }
+      ```
+
+      ### Реализация FlightServiceImpl
+
+      ```java
+      @WebService(
+          endpointInterface = "shit.soa.FlightService",
+          serviceName = "FlightService"
+      )
+      public class FlightServiceImpl implements FlightService {
+
+          @Inject
+          private FlightRepository rep;
+
+          @Override
+          public List<Flight> getFlights() {
+              return rep.getFlights();
+          }
+
+          @Override
+          public void addFlight(Flight flight) {
+              rep.addFlight(flight);
+          }
+
+          @Override
+          public void deleteFlight(Long id) {
+              rep.deleteFlight(id);
+          }
+
+          @Override
+          public List<Airport> getAirports() {
+              return rep.getAirports();
+          }
+
+          @Override
+          public void addAirport(Airport airport) {
+              rep.addAirport(airport);
+          }
+
+          @Override
+          public void deleteAirport(Long id) {
+              rep.deleteAirport(id);
+          }
+      }
+      ```
+
+      ### Публикация веб-сервиса
+      ```java
+      public class FlightServicePublisher {
+          public static void main(String[] args) {
+
+              Endpoint.publish(
+                      "http://localhost:8080/airport",
+                      new FlightServiceImpl()
+              );
+          }
+      }
+      ```
+
+  - trigger: "b10"
+    word: true
+    label: "Билет 10 — Конфигурация на Consul пула серверов WildFly"
+    replace: |-
+      ### Условие
+
+      Настроить в Consul пул серверов WildFly, на которых развернута Jakarta EE система по выпеканию пирожков. Необходимо зарегистрировать два сервера и настроить проверки их доступности.
+
+      ### Конфигурация
+      `bakery.json`:
+      ```json
+      {
+        "services": [
+          {
+            "name": "wildfly-bakery-1",
+            "address": "14.88.228.42",
+            "port": 14141,
+            "checks": [{
+              "id": "bakery-1-check",
+              "name": "Bakery 1 HTTP check",
+              "http": "http://14.88.228.42:14141/health",
+              "method": "GET",
+              "interval": "14s"
+            }]
+          },
+          {
+            "name": "wildfly-bakery-2",
+            "address": "14.88.228.24",
+            "port": 14141,
+            "checks": [{
+              "id": "bakery-2-check",
+              "name": "Bakery 2 script check",
+              "args": [
+                "/petuxon.py",
+                "--host",
+                "14.88.228.24",
+                "--port",
+                "14141"
+              ],
+              "interval": "88s"
+            }]
+          }
+        ]
+      }
+      ```
+
+      ### Запуск и проверка
+
+      1. Сохраняем bakery.json в каталоге конфигурации Consul.
+      2. Перезапускаем Consul или загружаем конфигурацию через HTTP API.
+      3. Проверяем зарегистрированные сервисы: `consul catalog services`
+      4. Проверяем состояние проверок: `consul health checks`
+      5. Получаем список доступных экземпляров: `curl http://localhost:8500/v1/health/service/wildfly-bakery-1?passing`
+
+  - trigger: "b11"
+    word: true
+    label: "Билет 11 — Конфигурация Spring Boot сервиса для подключения Consul"
+    replace: |-
+      ### Условие
+
+      Настроить Spring Boot приложение для подключения к Consul, работающему на localhost:8500. Необходимо включить получение конфигурации, регистрацию сервиса и проверку его доступности.
+
+      ### Конфигурация application.properties
+
+      ```yaml
+      # Имя приложения
+      spring.application.name=main-service
+
+      # Подключение к Consul
+      spring.cloud.consul.host=localhost
+      spring.cloud.consul.port=8500
+
+      # Получение конфигурации из Consul
+      spring.cloud.consul.config.enabled=true
+      spring.cloud.consul.config.import-check.enabled=false
+
+      # Проверка доступности сервиса
+      spring.cloud.consul.discovery.health-check-path=/health
+      spring.cloud.consul.discovery.health-check-interval=8s
+
+      # Отключение проверки TLS-сертификата
+      # Используется при самоподписанном сертификате
+      spring.cloud.consul.discovery.health-check-tls-skip-verify=true
+
+      # Использование HTTPS вместо HTTP
+      spring.cloud.consul.discovery.scheme=https
+      ```
+
+  - trigger: "b12"
+    word: true
+    label: "Билет 12 — Конфигурация, регистрирующая в Consul пул экземпляров СУБД MySQL"
+    replace: |-
+      ### Условие
+
+      Настроить Consul для регистрации пула экземпляров СУБД MySQL, расположенных на машинах ra, helios и anubis. Необходимо обеспечить периодическую проверку доступности каждого экземпляра.
+
+      ### Конфигурация Consul
+      `mysql.json`:
+      ```json
+      {
+        "services": [
+          {
+            "name": "mysql-ra",
+            "address": "ra-address",
+            "port": 3306,
+            "checks": [{
+              "id": "mysql-ra-check",
+              "name": "RA MySQL check",
+              "args": [
+                "/mysql-check-script.py",
+                "--host", "ra-address",
+                "--port", "3306"
+              ],
+              "interval": "88s"
+            }]
+          },
+          {
+            "name": "mysql-helios",
+            "address": "helios.se.ifmo.ru",
+            "port": 3306,
+            "checks": [{
+              "id": "mysql-helios-check",
+              "name": "Helios MySQL check",
+              "args": [
+                "/mysql-check-script.py",
+                "--host", "helios.se.ifmo.ru",
+                "--port", "3306"
+              ],
+              "interval": "88s"
+            }]
+          },
+          {
+            "name": "mysql-anubis",
+            "address": "anubis-address",
+            "port": 3306,
+            "checks": [{
+              "id": "mysql-anubis-check",
+              "name": "Anubis MySQL check",
+              "args": [
+                "/mysql-check-script.py",
+                "--host", "anubis-address",
+                "--port", "3306"
+              ],
+              "interval": "88s"
+            }]
+          }
+        ]
+      }
+      ```
+      Скрипт mysql-check-script.py проверяет доступность MySQL по указанному адресу и порту. Если подключение успешно, проверка завершается с кодом 0. При ошибке возвращается ненулевой код.
+
+      ### Запуск и проверка
+
+      1. Сохраняем bakery.json в каталоге конфигурации Consul.
+      2. Перезапускаем Consul или загружаем конфигурацию через HTTP API.
+      3. Проверяем зарегистрированные сервисы: `consul catalog services`
+      4. Проверяем состояние проверок: `consul health checks`
+      5. Получаем список доступных экземпляров: `curl http://localhost:8500/v1/health/service/mysql-ra?passing`
+
+  - trigger: "b13"
+    word: true
+    label: "Билет 13 — Конфигурация, регистрирующая в Consul пул сервисов LibreOffice"
+    replace: |-
+      ### Условие
+
+      Настроить Consul для регистрации пула сервисов LibreOffice, обрабатывающих документы. Экземпляры расположены на машинах aqua и terra. Исполняемый файл находится по пути /usr/bin/soffice. Необходимо обеспечить проверку работоспособности каждого экземпляра.
+
+      ### Конфигурация
+      `libreoffice.json`:
+      ```json
+      {
+        "services": [
+          {
+            "name": "libreoffice-service",
+            "id": "libreoffice-service-1",
+            "address": "aqua",
+            "port": 8080,
+            "tags": ["libreoffice", "documents"],
+            "enable_tag_override": false,
+            "checks": [{
+              "id": "libreoffice-check-1",
+              "name": "LibreOffice service on aqua",
+              "args": [
+                "/usr/bin/soffice",
+                "--listen",
+                "--accept=socket,host=aqua,port=8080"
+              ],
+              "interval": "10s"
+            }]
+          },
+          {
+            "name": "libreoffice-service",
+            "id": "libreoffice-service-2",
+            "address": "terra",
+            "port": 8080,
+            "tags": ["libreoffice", "documents"],
+            "enable_tag_override": false,
+            "checks": [{
+              "id": "libreoffice-check-2",
+              "name": "LibreOffice service on terra",
+              "args": [
+                "/usr/bin/soffice",
+                "--listen",
+                "--accept=socket,host=terra,port=8080"
+              ],
+              "interval": "10s"
+            }]
+          }
+        ]
+      }
+      ```
+
+      ### Запуск и проверка
+
+      1. Сохраняем bakery.json в каталоге конфигурации Consul.
+      2. Перезапускаем Consul или загружаем конфигурацию через HTTP API.
+      3. Проверяем зарегистрированные сервисы: `consul catalog services`
+      4. Проверяем состояние проверок: `consul health checks`
+      5. Получаем список доступных экземпляров: `curl http://localhost:8500/v1/health/service/libreoffice-service?passing`
+
+  - trigger: "b14"
+    word: true
+    label: "Билет 14 — Конфигурация на Consul 3 сервисов БД"
+    replace: |-
+      ### Условие
+      Настроить Consul для регистрации трёх сервисов баз данных: MySQL, PostgreSQL и Redis. Необходимо обеспечить периодическую проверку доступности каждого сервиса.
+
+      ### Конфигурация
+      `databases.json`:
+      ```json
+      {
+        "services": [
+          {
+            "name": "mysql-service",
+            "address": "mysql-address",
+            "port": 1010,
+            "checks": [{
+              "id": "mysql-check",
+              "name": "Check if MySQL is alive",
+              "args": [
+                "/check-is-alive.py",
+                "--host", "mysql-address",
+                "--port", "1010"
+              ],
+              "interval": "20s"
+            }]
+          },
+          {
+            "name": "postgresql-service",
+            "address": "postgresql-address",
+            "port": 1010,
+            "checks": [{
+              "id": "postgresql-check",
+              "name": "Check if PostgreSQL is alive",
+              "args": [
+                "/check-is-alive.py",
+                "--host", "postgresql-address",
+                "--port", "1010"
+              ],
+              "interval": "20s"
+            }]
+          },
+          {
+            "name": "redis-service",
+            "address": "redis-address",
+            "port": 1010,
+            "checks": [{
+              "id": "redis-check",
+              "name": "Check if Redis is alive",
+              "args": [
+                "/check-is-alive.py",
+                "--host", "redis-address",
+                "--port", "1010"
+              ],
+              "interval": "20s"
+            }]
+          }
+        ]
+      }
+      ```
+      Скрипт `check-is-alive.py` проверяет доступность соответствующей базы данных. При успешной проверке он завершается с кодом 0, при ошибке — с ненулевым кодом.
+
+      ### Запуск и проверка
+
+      1. Сохраняем bakery.json в каталоге конфигурации Consul.
+      2. Перезапускаем Consul или загружаем конфигурацию через HTTP API.
+      3. Проверяем зарегистрированные сервисы: `consul catalog services`
+      4. Проверяем состояние проверок: `consul health checks`
+      5. Получаем список доступных экземпляров: 
+      ```bash
+      curl http://localhost:8500/v1/health/service/mysql-service?passing
+      curl http://localhost:8500/v1/health/service/postgresql-service?passing
+      curl http://localhost:8500/v1/health/service/redis-service?passing
+      ```
+
+  - trigger: "b15"
+    word: true
+    label: "Билет 15 — Набор микросервисов на Spring MVC, реализующий параллельную сортировку элементов массива"
+    replace: |-
+      ## Условие
+
+      Разработать набор микросервисов на Spring MVC, реализующий параллельную сортировку элементов массива.
+
+      ## Решение
+
+      Используется алгоритм сортировки слиянием (Merge Sort). Система состоит из двух микросервисов:
+      * `Sort Service` - принимает массив, делит его на части, параллельно отправляет их на сортировку и объединяет результаты.
+      * `Worker Service` - сортирует отдельную часть массива.
+
+      ### Микросервис сортировки (Sort Service)
+      ```java
+      @Service
+      public class SortService {
+          private final RestTemplate restTemplate;
+
+          private final ExecutorService executor =
+                  Executors.newFixedThreadPool(4);
+
+          public SortService(RestTemplate restTemplate) {
+              this.restTemplate = restTemplate;
+          }
+
+          public List<Integer> sort(List<Integer> array) {
+              int workers = 4;
+              int chunkSize = (int) Math.ceil(
+                      (double) array.size() / workers
+              );
+
+              List<Future<List<Integer>>> futures = new ArrayList<>();
+
+              // Разделение массива и параллельная отправка частей
+              for (int i = 0; i < array.size(); i += chunkSize) {
+                  List<Integer> chunk = new ArrayList<>(
+                          array.subList(
+                                  i,
+                                  Math.min(i + chunkSize, array.size())
+                          )
+                  );
+
+                  futures.add(executor.submit(() ->
+                          restTemplate.postForObject(
+                                  "http://localhost:8081/sort",
+                                  chunk,
+                                  List.class
+                          )
+                  ));
+              }
+
+              // Получение отсортированных частей
+              List<List<Integer>> sortedChunks = new ArrayList<>();
+
+              try {
+                  for (Future<List<Integer>> future : futures) {
+                      sortedChunks.add(future.get());
+                  }
+              } catch (Exception e) {
+                  throw new RuntimeException("Ошибка сортировки", e);
+              }
+
+              // Объединение отсортированных частей
+              return mergeAll(sortedChunks);
+          }
+
+          private List<Integer> mergeAll(
+                  List<List<Integer>> chunks) {
+
+              List<Integer> result = new ArrayList<>();
+
+              for (List<Integer> chunk : chunks) {
+                  result = merge(result, chunk);
+              }
+
+              return result;
+          }
+
+          // Слияние двух отсортированных списков
+          private List<Integer> merge(
+                  List<Integer> left,
+                  List<Integer> right) {
+
+              List<Integer> result = new ArrayList<>();
+
+              int i = 0, j = 0;
+
+              while (i < left.size() && j < right.size()) {
+                  if (left.get(i) <= right.get(j)) {
+                      result.add(left.get(i++));
+                  } else {
+                      result.add(right.get(j++));
+                  }
+              }
+
+              result.addAll(left.subList(i, left.size()));
+              result.addAll(right.subList(j, right.size()));
+
+              return result;
+          }
+      }
+      ```
+
+
+      ### Контроллер SortController:
+      ```java
+      @RestController
+      @RequestMapping("/sort")
+      public class SortController {
+          private final SortService service;
+
+          public SortController(SortService service) {
+              this.service = service;
+          }
+
+          @PostMapping
+          public List<Integer> sort(
+                  @RequestBody List<Integer> array) {
+              return service.sort(array);
+          }
+      }
+      ```
+
+      ### Микросервис сортировки частей (Worker Service)
+
+      **Сервис WorkerSortService**:
+      ```java
+      @Service
+      public class WorkerSortService {
+          public List<Integer> sort(List<Integer> array) {
+              // Сортировка отдельной части массива
+              List<Integer> result = new ArrayList<>(array);
+              Collections.sort(result);
+
+              return result;
+          }
+      }
+      ```
+      **Контроллер WorkerSortController**:
+      ```java
+      @RestController
+      @RequestMapping("/sort")
+      public class WorkerSortController {
+          private final WorkerSortService service;
+
+          public WorkerSortController(WorkerSortService service) {
+              this.service = service;
+          }
+
+          @PostMapping
+          public List<Integer> sort(
+                  @RequestBody List<Integer> array) {
+              return service.sort(array);
+          }
+      }
+      ```
+
+      ### Конфигурация RestTemplate
+
+      В Sort Service создаётся RestTemplate для отправки HTTP-запросов Worker Service:
+      ```java
+      @Configuration
+      public class AppConfig {
+          @Bean
+          public RestTemplate restTemplate() {
+              return new RestTemplate();
+          }
+      }
+      ```
+
+      ### Запуск приложения:
+      ```java
+      @SpringBootApplication
+      public class SortServiceApplication {
+          public static void main(String[] args) {
+              SpringApplication.run(SortServiceApplication.class, args);
+          }
+      }
+      ```
